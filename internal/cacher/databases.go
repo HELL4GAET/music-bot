@@ -7,4 +7,5 @@ const (
 	QueryCacheDB = 2
 	PanelCacheDB = 3
 	AudioCacheDB = 4
+	TitleCacheDB = 5
 )

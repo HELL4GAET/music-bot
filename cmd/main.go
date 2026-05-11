@@ -9,11 +9,10 @@ import (
 
 	"music-bot-v2/internal/application/probe"
 
-	"music-bot-v2/internal/yt1s"
-
 	"music-bot-v2/internal/cacher"
 	"music-bot-v2/internal/music"
 	"music-bot-v2/internal/youtube"
+	"music-bot-v2/internal/ytdlp"
 
 	"music-bot-v2/internal/application/bot"
 	"music-bot-v2/internal/application/config"
@@ -32,9 +31,9 @@ func main() {
 	cacher.SetConfig(cfg.Cacher)
 
 	ytCl := youtube.NewClient(cfg.GoogleAPIKeys, nil)
-	ytExtrCl := yt1s.NewClient(nil)
+	ytDLPCl := ytdlp.NewClient(cfg.DownloaderBinary, cfg.DownloaderTempDir, cfg.DownloaderTimeoutSec)
 
-	ms := music.NewService(ytCl, ytExtrCl)
+	ms := music.NewService(ytCl, ytDLPCl)
 
 	h := ytHandlers.NewHandler(ctx, ms)
 

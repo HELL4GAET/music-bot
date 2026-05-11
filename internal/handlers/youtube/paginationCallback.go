@@ -41,6 +41,9 @@ func (h *Handler) paginationCallback() handlers.Response {
 		if len(items) == 0 {
 			return answerCallback(h.ctx, b, ctx.CallbackQuery, "No videos found.")
 		}
+		for _, item := range items {
+			go h.setTrackTitle(item.ID, item.Title)
+		}
 
 		totalPages := pageCount(total, searchPageLimit)
 		if totalPages > 0 && page >= totalPages {

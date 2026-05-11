@@ -2,6 +2,7 @@ package youtube
 
 import (
 	"context"
+	"regexp"
 	"time"
 
 	"music-bot-v2/internal/cacher"
@@ -16,7 +17,7 @@ import (
 type musicSearcher interface {
 	SearchVideos(ctx context.Context, query string, page int, requester string) ([]music.VideoInfo, int, error)
 	ResetSearchState(ctx context.Context, requester string)
-	MP3Link(ctx context.Context, id string) (string, error)
+	DownloadMP3(ctx context.Context, id string) (music.DownloadResult, error)
 }
 
 type cacherService interface {
@@ -31,7 +32,10 @@ type Handler struct {
 	queryCache cacherService
 	panelCache cacherService
 	audioCache cacherService
+	titleCache cacherService
 }
+
+var durationPrefixRE = regexp.MustCompile(`^\d{2}:\d{2}(?::\d{2})?\s+`)
 
 func NewHandler(ctx context.Context, music musicSearcher) *Handler {
 	if ctx == nil {
@@ -43,6 +47,7 @@ func NewHandler(ctx context.Context, music musicSearcher) *Handler {
 		queryCache: cacher.NewRedis(cacher.QueryCacheDB, 0),
 		panelCache: cacher.NewRedis(cacher.PanelCacheDB, 48*time.Hour),
 		audioCache: cacher.NewRedis(cacher.AudioCacheDB, 0),
+		titleCache: cacher.NewRedis(cacher.TitleCacheDB, 48*time.Hour),
 	}
 }
 

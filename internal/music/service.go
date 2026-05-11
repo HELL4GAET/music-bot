@@ -23,16 +23,16 @@ type youtubeClient interface {
 	Videos(ctx context.Context, ids []string) (map[string]string, error)
 }
 
-type youtubeLinkExtractorClient interface {
-	MP3Link(ctx context.Context, id string) (string, error)
+type audioDownloader interface {
+	DownloadMP3(ctx context.Context, id string) (DownloadResult, error)
 }
 
 type Service struct {
 	searchCache cacherService
 	tokenCache  cacherService
 
-	youtubeClient       youtubeClient
-	linkExtractorClient youtubeLinkExtractorClient
+	youtubeClient youtubeClient
+	downloader    audioDownloader
 }
 
 type VideoInfo struct {
@@ -40,12 +40,17 @@ type VideoInfo struct {
 	Title string `json:"title"`
 }
 
-func NewService(youtubeClient youtubeClient, linkExtractorClient youtubeLinkExtractorClient) *Service {
+type DownloadResult struct {
+	FilePath string
+	TempDir  string
+}
+
+func NewService(youtubeClient youtubeClient, downloader audioDownloader) *Service {
 	return &Service{
-		searchCache:         cacher.NewRedis(cacher.SearchCacheDB, 0),
-		tokenCache:          cacher.NewRedis(cacher.TokenCacheDB, 0),
-		youtubeClient:       youtubeClient,
-		linkExtractorClient: linkExtractorClient,
+		searchCache:   cacher.NewRedis(cacher.SearchCacheDB, 0),
+		tokenCache:    cacher.NewRedis(cacher.TokenCacheDB, 0),
+		youtubeClient: youtubeClient,
+		downloader:    downloader,
 	}
 }
 
@@ -103,8 +108,8 @@ func (s *Service) SearchVideos(ctx context.Context, query string, page int, requ
 	return items, pagination.TotalResults, nil
 }
 
-func (s *Service) MP3Link(ctx context.Context, id string) (string, error) {
-	return s.linkExtractorClient.MP3Link(ctx, id)
+func (s *Service) DownloadMP3(ctx context.Context, id string) (DownloadResult, error) {
+	return s.downloader.DownloadMP3(ctx, id)
 }
 
 func (s *Service) ResetSearchState(ctx context.Context, requester string) {

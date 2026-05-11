@@ -39,31 +39,38 @@ func (h *Handler) searchText() handlers.Response {
 		go h.setQuery(requester, query)
 		h.music.ResetSearchState(h.ctx, requester)
 
+		if chatID, messageID, ok := h.getPanelMessage(requester); ok {
+			_, _ = b.DeleteMessageWithContext(h.ctx, chatID, messageID, nil)
+		}
+		progressChatID, progressMessageID, err := h.sendProgressMessage(b, ctx.EffectiveChat.Id, buildSearchProgressText(query))
+		if err != nil {
+			return err
+		}
+
 		items, total, err := h.music.SearchVideos(h.ctx, query, 0, requester)
 		if err != nil {
 			go h.clearPanelMessage(requester)
-			_, sendErr := b.SendMessageWithContext(h.ctx, ctx.EffectiveChat.Id, "Search failed. Please try again later.", nil)
-			if sendErr != nil {
-				return sendErr
-			}
+			h.editProgressMessage(b, progressChatID, progressMessageID, "Search failed. Please try again later.")
 			return err
 		}
 
 		if len(items) == 0 {
 			go h.clearPanelMessage(requester)
-			_, err = b.SendMessageWithContext(h.ctx, ctx.EffectiveChat.Id, "No videos found.", nil)
-			return err
+			h.editProgressMessage(b, progressChatID, progressMessageID, "No videos found.")
+			return nil
+		}
+		for _, item := range items {
+			go h.setTrackTitle(item.ID, item.Title)
 		}
 
 		keyboard := buildSearchKeyboard(items, 0, total)
-		if chatID, messageID, ok := h.getPanelMessage(requester); ok {
-			_, _ = b.DeleteMessageWithContext(h.ctx, chatID, messageID, nil)
-		}
-		message, err := b.SendMessageWithContext(h.ctx, ctx.EffectiveChat.Id, searchMessageText(0, total), &gotgbot.SendMessageOpts{
+		_, _, err = b.EditMessageTextWithContext(h.ctx, searchMessageText(0, total), &gotgbot.EditMessageTextOpts{
+			ChatId:      progressChatID,
+			MessageId:   progressMessageID,
 			ReplyMarkup: keyboard,
 		})
-		if err == nil && message != nil {
-			go h.setPanelMessage(requester, message.Chat.Id, message.MessageId)
+		if err == nil {
+			go h.setPanelMessage(requester, progressChatID, progressMessageID)
 		}
 		return err
 	}

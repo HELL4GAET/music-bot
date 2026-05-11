@@ -2,6 +2,8 @@ package youtube
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
@@ -23,12 +25,18 @@ func (h *Handler) getAudioCallback() handlers.Response {
 			_ = answerCallback(h.ctx, b, ctx.CallbackQuery, "Invalid track.")
 			return err
 		}
+		if err := answerCallback(h.ctx, b, ctx.CallbackQuery, "Loading track..."); err != nil {
+			return err
+		}
+		audioOpts := &gotgbot.SendAudioOpts{
+			Title: h.getTrackTitle(trackID),
+		}
 
 		fileID := h.getAudioFileID(trackID)
 		if fileID != "" {
-			_, err = b.SendAudioWithContext(h.ctx, ctx.EffectiveChat.Id, gotgbot.InputFileByID(fileID), nil)
+			_, err = b.SendAudioWithContext(h.ctx, ctx.EffectiveChat.Id, gotgbot.InputFileByID(fileID), audioOpts)
 			if err == nil {
-				return answerCallback(h.ctx, b, ctx.CallbackQuery, "")
+				return nil
 			}
 			var tgErr *gotgbot.TelegramError
 			if errors.As(err, &tgErr) && tgErr.Code == 400 {
@@ -36,21 +44,57 @@ func (h *Handler) getAudioCallback() handlers.Response {
 			}
 		}
 
-		link, err := h.music.MP3Link(h.ctx, trackID)
+		progressChatID, progressMessageID, err := h.sendProgressMessage(
+			b,
+			ctx.EffectiveChat.Id,
+			buildTrackProgressText(audioOpts.Title, "Preparing track..."),
+		)
 		if err != nil {
-			_ = answerCallback(h.ctx, b, ctx.CallbackQuery, "Failed to load track.")
 			return err
 		}
+		h.editProgressMessage(
+			b, progressChatID, progressMessageID, buildTrackProgressText(audioOpts.Title, "Downloading audio..."),
+		)
 
-		message, err := b.SendAudioWithContext(h.ctx, ctx.EffectiveChat.Id, gotgbot.InputFileByURL(link), nil)
+		result, err := h.music.DownloadMP3(h.ctx, trackID)
 		if err != nil {
+			h.editProgressMessage(
+				b, progressChatID, progressMessageID, buildTrackProgressText(audioOpts.Title, "Failed to load track"),
+			)
+			return err
+		}
+		defer os.RemoveAll(result.TempDir)
+		h.editProgressMessage(
+			b, progressChatID, progressMessageID, buildTrackProgressText(audioOpts.Title, "Uploading to Telegram..."),
+		)
+
+		audioFile, err := os.Open(result.FilePath)
+		if err != nil {
+			h.editProgressMessage(
+				b, progressChatID, progressMessageID, buildTrackProgressText(audioOpts.Title, "Failed to load track"),
+			)
+			return err
+		}
+		defer audioFile.Close()
+
+		message, err := b.SendAudioWithContext(
+			h.ctx,
+			ctx.EffectiveChat.Id,
+			gotgbot.InputFileByReader(filepath.Base(result.FilePath), audioFile),
+			audioOpts,
+		)
+		if err != nil {
+			h.editProgressMessage(
+				b, progressChatID, progressMessageID, buildTrackProgressText(audioOpts.Title, "Failed to send track"),
+			)
 			return err
 		}
 		if message != nil && message.Audio != nil && message.Audio.FileId != "" {
 			go h.setAudioFileID(trackID, message.Audio.FileId)
 		}
+		h.deleteProgressMessage(b, progressChatID, progressMessageID)
 
-		return answerCallback(h.ctx, b, ctx.CallbackQuery, "")
+		return nil
 	}
 }
 
